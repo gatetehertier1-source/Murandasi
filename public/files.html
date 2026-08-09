@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Files & Folders</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="dashboard.html" class="btn btn-ghost">Dashboard</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+<div class="crumb"><a href="dashboard.html">Drawer</a> / Files &amp; Folders</div>
+
+<div class="page-wrap">
+  <h1 class="page-title">Files &amp; Folders</h1>
+  <p class="page-sub">Documents and folders you've kept.</p>
+
+  <div id="grid" class="item-grid"></div>
+  <div id="emptyState" class="empty-state" style="display:none;">
+    <strong>Nothing filed yet</strong>
+    Tap the + button and choose a file or a whole folder.
+  </div>
+</div>
+
+<div class="fab-wrap" id="fabWrap">
+  <div class="fab-menu" id="fabMenu" style="display:none;">
+    <button id="pickFileBtn">Add a file</button>
+    <button id="pickFolderBtn">Add a folder</button>
+  </div>
+  <button class="fab" id="fabBtn" title="Add" aria-label="Add">+</button>
+</div>
+<input type="file" id="fileInput" style="display:none;">
+<input type="file" id="folderInput" style="display:none;" webkitdirectory directory multiple>
+
+<!-- Add / slip modal -->
+<div class="modal-overlay" id="addModal" style="display:none;">
+  <div class="modal">
+    <div class="modal-perf"></div>
+    <div class="modal-body">
+      <div class="modal-title" id="modalTitle">New slip</div>
+      <div class="modal-sub">Write a little about it before filing.</div>
+      <div class="filelist" id="fileList"></div>
+      <div class="field-label">Title</div>
+      <input type="text" id="titleInput" placeholder="e.g. Lease agreement">
+      <div style="height:12px;"></div>
+      <div class="field-label">Note (optional)</div>
+      <textarea id="noteInput" placeholder="Anything you want to remember about it…"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">File it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- View / detail overlay -->
+<div class="view-overlay" id="viewOverlay" style="display:none;">
+  <div class="view-panel">
+    <div class="view-title" id="viewTitle"></div>
+    <div class="view-meta" id="viewMeta"></div>
+    <div id="viewFileList" style="margin:14px 0;"></div>
+    <div class="view-note" id="viewNote"></div>
+    <div class="view-actions">
+      <button class="btn btn-ghost" id="closeViewBtn">Close</button>
+      <button class="btn btn-danger" id="deleteBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/db.js"></script>
+<script>
+  requireFullAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+
+  const grid = document.getElementById('grid');
+  const emptyState = document.getElementById('emptyState');
+  const fabBtn = document.getElementById('fabBtn');
+  const fabMenu = document.getElementById('fabMenu');
+  const fileInput = document.getElementById('fileInput');
+  const folderInput = document.getElementById('folderInput');
+  const pickFileBtn = document.getElementById('pickFileBtn');
+  const pickFolderBtn = document.getElementById('pickFolderBtn');
+
+  const addModal = document.getElementById('addModal');
+  const modalTitle = document.getElementById('modalTitle');
+  const fileListEl = document.getElementById('fileList');
+  const titleInput = document.getElementById('titleInput');
+  const noteInput = document.getElementById('noteInput');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const saveBtn = document.getElementById('saveBtn');
+
+  const viewOverlay = document.getElementById('viewOverlay');
+  const viewTitle = document.getElementById('viewTitle');
+  const viewMeta = document.getElementById('viewMeta');
+  const viewFileList = document.getElementById('viewFileList');
+  const viewNote = document.getElementById('viewNote');
+  const closeViewBtn = document.getElementById('closeViewBtn');
+  const deleteBtn = document.getElementById('deleteBtn');
+
+  let pendingType = null;   // 'file' | 'folder'
+  let pendingPayload = null;
+  let currentViewId = null;
+
+  fabBtn.addEventListener('click', ()=>{
+    fabMenu.style.display = fabMenu.style.display === 'flex' ? 'none' : 'flex';
+    fabMenu.style.display = fabMenu.style.display === 'none' ? 'flex' : 'none';
+  });
+  document.addEventListener('click', (e)=>{
+    if(!document.getElementById('fabWrap').contains(e.target)) fabMenu.style.display = 'none';
+  });
+
+  pickFileBtn.addEventListener('click', ()=>{ fabMenu.style.display='none'; fileInput.click(); });
+  pickFolderBtn.addEventListener('click', ()=>{ fabMenu.style.display='none'; folderInput.click(); });
+
+  fileInput.addEventListener('change', async ()=>{
+    const file = fileInput.files[0];
+    if(!file) return;
+    const dataUrl = await fileToDataURL(file);
+    pendingType = 'file';
+    pendingPayload = { name: file.name, size: file.size, dataUrl };
+    modalTitle.textContent = 'New slip — file';
+    fileListEl.innerHTML = `${file.name} · ${humanSize(file.size)}`;
+    titleInput.value = file.name;
+    noteInput.value = '';
+    addModal.style.display = 'flex';
+    titleInput.focus();
+    fileInput.value = '';
+  });
+
+  folderInput.addEventListener('change', async ()=>{
+    const files = Array.from(folderInput.files);
+    if(!files.length) return;
+    const folderName = (files[0].webkitRelativePath || files[0].name).split('/')[0];
+    const entries = [];
+    for(const f of files){
+      const dataUrl = await fileToDataURL(f);
+      entries.push({ name: f.webkitRelativePath || f.name, size: f.size, dataUrl });
+    }
+    pendingType = 'folder';
+    pendingPayload = { folderName, entries };
+    modalTitle.textContent = 'New slip — folder';
+    fileListEl.innerHTML = entries.map(e=>`${e.name} · ${humanSize(e.size)}`).join('<br>');
+    titleInput.value = folderName;
+    noteInput.value = '';
+    addModal.style.display = 'flex';
+    titleInput.focus();
+    folderInput.value = '';
+  });
+
+  cancelBtn.addEventListener('click', ()=>{ addModal.style.display = 'none'; pendingPayload = null; pendingType = null; });
+
+  saveBtn.addEventListener('click', async ()=>{
+    if(!pendingPayload) return;
+    const item = {
+      id: niceId(),
+      type: pendingType,
+      title: titleInput.value.trim() || 'Untitled',
+      note: noteInput.value.trim(),
+      payload: pendingPayload,
+      createdAt: Date.now()
+    };
+    await dbPut('files', item);
+    pendingPayload = null; pendingType = null;
+    addModal.style.display = 'none';
+    render();
+  });
+
+  closeViewBtn.addEventListener('click', ()=> viewOverlay.style.display = 'none');
+
+  deleteBtn.addEventListener('click', async ()=>{
+    if(!currentViewId) return;
+    if(confirm('Delete this item? This cannot be undone.')){
+      await dbDelete('files', currentViewId);
+      viewOverlay.style.display = 'none';
+      render();
+    }
+  });
+
+  function downloadDataUrl(name, dataUrl){
+    const a = document.createElement('a');
+    a.href = dataUrl; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  function openView(item){
+    currentViewId = item.id;
+    viewTitle.textContent = item.title;
+    viewMeta.textContent = (item.type === 'folder' ? 'Folder' : 'File') + ' · ' + niceDate(item.createdAt);
+    viewNote.textContent = item.note || '';
+    if(item.type === 'file'){
+      viewFileList.innerHTML = `<button class="btn btn-ghost" id="dlBtn">Download ${escapeHtml(item.payload.name)} (${humanSize(item.payload.size)})</button>`;
+      document.getElementById('dlBtn').addEventListener('click', ()=> downloadDataUrl(item.payload.name, item.payload.dataUrl));
+    } else {
+      viewFileList.innerHTML = item.payload.entries.map((e,i)=>
+        `<div class="folder-group">${escapeHtml(e.name)} · ${humanSize(e.size)}
+          <button class="btn btn-ghost" style="padding:4px 10px; font-size:11px; margin-left:8px;" data-idx="${i}">Download</button>
+        </div>`).join('');
+      viewFileList.querySelectorAll('button[data-idx]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const e = item.payload.entries[+btn.dataset.idx];
+          downloadDataUrl(e.name.split('/').pop(), e.dataUrl);
+        });
+      });
+    }
+    viewOverlay.style.display = 'flex';
+  }
+
+  async function render(){
+    const items = await dbGetAll('files');
+    grid.innerHTML = '';
+    emptyState.style.display = items.length ? 'none' : 'block';
+    items.forEach(item=>{
+      const el = document.createElement('div');
+      el.className = 'slip';
+      const icon = item.type === 'folder' ? '🗂' : '📄';
+      const sub = item.type === 'folder' ? `${item.payload.entries.length} item(s)` : humanSize(item.payload.size);
+      el.innerHTML = `
+        <div class="slip-perf"></div>
+        <div class="slip-icon">${icon}</div>
+        <div class="slip-body">
+          <div class="slip-title">${escapeHtml(item.title)}</div>
+          <div class="slip-meta">${sub} · ${niceDate(item.createdAt)}</div>
+          ${item.note ? `<div class="slip-note">${escapeHtml(item.note)}</div>` : ''}
+        </div>`;
+      el.addEventListener('click', ()=> openView(item));
+      grid.appendChild(el);
+    });
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  render();
+</script>
+</body>
+</html>

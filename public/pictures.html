@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Pictures</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="dashboard.html" class="btn btn-ghost">Dashboard</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+<div class="crumb"><a href="dashboard.html">Drawer</a> / Pictures</div>
+
+<div class="page-wrap">
+  <h1 class="page-title">Pictures</h1>
+  <p class="page-sub">Filed photos and images.</p>
+
+  <div class="album-toolbar">
+    <button class="btn btn-ghost" id="newAlbumBtn">Create album</button>
+  </div>
+  <div id="grid" class="item-grid"></div>
+  <div id="emptyState" class="empty-state" style="display:none;">
+    <strong>No pictures filed yet</strong>
+    Tap the + button and choose a picture from your device.
+  </div>
+</div>
+
+<div class="fab-wrap">
+  <button class="fab" id="fabBtn" title="Add a picture" aria-label="Add a picture">+</button>
+</div>
+<input type="file" id="fileInput" accept="image/*" style="display:none;">
+
+<!-- Add / slip modal -->
+<div class="modal-overlay" id="addModal" style="display:none;">
+  <div class="modal">
+    <div class="modal-perf"></div>
+    <div class="modal-body">
+      <div class="modal-title">New slip</div>
+      <div class="modal-sub">Write a little about this picture before filing it.</div>
+      <img id="previewImg" class="modal-preview" alt="">
+      <div class="field-label">Title</div>
+      <input type="text" id="titleInput" placeholder="e.g. Sunset at the lake">
+      <div style="height:12px;"></div>
+      <div class="field-label">Album / person</div>
+      <select id="albumSelect" class="album-select"></select>
+      <input type="text" id="albumInput" placeholder="e.g. Sarah or Family" style="margin-top:8px;">
+      <div style="height:12px;"></div>
+      <div class="field-label">Note (optional)</div>
+      <textarea id="noteInput" placeholder="Anything you want to remember about it…"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">File it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- View / detail overlay -->
+<div class="view-overlay" id="viewOverlay" style="display:none;">
+  <div class="view-panel">
+    <img id="viewImg" class="view-img" alt="">
+    <div class="view-title" id="viewTitle"></div>
+    <div class="view-meta" id="viewMeta"></div>
+    <div class="view-meta" id="viewAlbum"></div>
+    <div class="view-note" id="viewNote"></div>
+    <div class="view-actions">
+      <button class="btn btn-ghost" id="closeViewBtn">Close</button>
+      <button class="btn btn-danger" id="deleteBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/db.js"></script>
+<script src="js/pictures-albums.js"></script>
+<script>
+  requireFullAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+
+  const grid = document.getElementById('grid');
+  const newAlbumBtn = document.getElementById('newAlbumBtn');
+  const emptyState = document.getElementById('emptyState');
+  const fabBtn = document.getElementById('fabBtn');
+  const fileInput = document.getElementById('fileInput');
+  const addModal = document.getElementById('addModal');
+  const previewImg = document.getElementById('previewImg');
+  const titleInput = document.getElementById('titleInput');
+  const albumSelect = document.getElementById('albumSelect');
+  const albumInput = document.getElementById('albumInput');
+  const noteInput = document.getElementById('noteInput');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const saveBtn = document.getElementById('saveBtn');
+
+  const viewOverlay = document.getElementById('viewOverlay');
+  const viewImg = document.getElementById('viewImg');
+  const viewTitle = document.getElementById('viewTitle');
+  const viewMeta = document.getElementById('viewMeta');
+  const viewAlbum = document.getElementById('viewAlbum');
+  const viewNote = document.getElementById('viewNote');
+  const closeViewBtn = document.getElementById('closeViewBtn');
+  const deleteBtn = document.getElementById('deleteBtn');
+
+  let pendingDataUrl = null;
+  let currentViewId = null;
+  let albums = [];
+  let activeAlbumFilter = null;
+
+  fabBtn.addEventListener('click', ()=> fileInput.click());
+
+  newAlbumBtn.addEventListener('click', async ()=>{
+    const name = prompt('Create a new album / person');
+    if(!name) return;
+    const album = await createAlbum(name);
+    albums = await getAlbums();
+    populateAlbumOptions();
+    albumSelect.value = album.id;
+    albumInput.value = album.name;
+  });
+
+  fileInput.addEventListener('change', async ()=>{
+    const file = fileInput.files[0];
+    if(!file) return;
+    pendingDataUrl = await fileToDataURL(file);
+    previewImg.src = pendingDataUrl;
+    titleInput.value = file.name.replace(/\.[^.]+$/, '');
+    albumInput.value = '';
+    noteInput.value = '';
+    await refreshAlbums();
+    populateAlbumOptions();
+    addModal.style.display = 'flex';
+    titleInput.focus();
+    fileInput.value = '';
+  });
+
+  cancelBtn.addEventListener('click', ()=>{ addModal.style.display = 'none'; pendingDataUrl = null; });
+
+  saveBtn.addEventListener('click', async ()=>{
+    if(!pendingDataUrl) return;
+    const selectedAlbumName = albumSelect.value === 'new' ? albumInput.value : (albums.find(a=>a.id===albumSelect.value)?.name || 'General');
+    const albumName = normalizeAlbumName(selectedAlbumName);
+    if (albumInput.value.trim() && albumSelect.value === 'new') {
+      await createAlbum(albumInput.value);
+      albums = await getAlbums();
+      populateAlbumOptions();
+    }
+    const item = {
+      id: niceId(),
+      title: titleInput.value.trim() || 'Untitled',
+      album: albumName,
+      note: noteInput.value.trim(),
+      dataUrl: pendingDataUrl,
+      createdAt: Date.now()
+    };
+    await dbPut('pictures', item);
+    pendingDataUrl = null;
+    addModal.style.display = 'none';
+    render();
+  });
+
+  closeViewBtn.addEventListener('click', ()=> viewOverlay.style.display = 'none');
+
+  deleteBtn.addEventListener('click', async ()=>{
+    if(!currentViewId) return;
+    if(confirm('Delete this picture? This cannot be undone.')){
+      await dbDelete('pictures', currentViewId);
+      viewOverlay.style.display = 'none';
+      render();
+    }
+  });
+
+  function openView(item){
+    currentViewId = item.id;
+    viewImg.src = item.dataUrl;
+    viewTitle.textContent = item.title;
+    viewMeta.textContent = niceDate(item.createdAt);
+    viewAlbum.textContent = `Album: ${escapeHtml(item.album || 'General')}`;
+    viewNote.textContent = item.note || '';
+    viewOverlay.style.display = 'flex';
+  }
+
+  async function refreshAlbums(){
+    albums = await getAlbums();
+  }
+
+  function populateAlbumOptions(){
+    const selected = albumSelect.value || '';
+    albumSelect.innerHTML = '';
+    const generalOption = document.createElement('option');
+    generalOption.value = 'general';
+    generalOption.textContent = 'General';
+    albumSelect.appendChild(generalOption);
+
+    albums.forEach(album => {
+      const option = document.createElement('option');
+      option.value = album.id;
+      option.textContent = album.name;
+      albumSelect.appendChild(option);
+    });
+
+    const newOption = document.createElement('option');
+    newOption.value = 'new';
+    newOption.textContent = 'Create new album';
+    albumSelect.appendChild(newOption);
+
+    if (selected && [...albumSelect.options].some(opt => opt.value === selected)) {
+      albumSelect.value = selected;
+    } else {
+      albumSelect.value = 'general';
+    }
+  }
+
+  async function render(){
+    await refreshAlbums();
+    populateAlbumOptions();
+    const items = await dbGetAll('pictures');
+    const groups = buildAlbumGroups(items);
+    grid.innerHTML = '';
+
+    if (activeAlbumFilter) {
+      const selectedAlbum = albums.find(album => album.name === activeAlbumFilter);
+      const heading = document.createElement('div');
+      heading.className = 'album-group-title album-group-title-row';
+      heading.innerHTML = `
+        <button class="btn btn-ghost" id="backToAlbumsBtn">← Back</button>
+        <span>${escapeHtml(activeAlbumFilter)}</span>
+        <div class="album-actions">
+          <button class="btn btn-ghost" id="renameAlbumBtn">Rename</button>
+          <button class="btn btn-danger" id="deleteAlbumBtn">Delete</button>
+        </div>`;
+      grid.appendChild(heading);
+
+      const filteredItems = items.filter(item => normalizeAlbumName(item.album) === activeAlbumFilter);
+      const groupGrid = document.createElement('div');
+      groupGrid.className = 'item-grid';
+      filteredItems.forEach(item=>{
+        const el = document.createElement('div');
+        el.className = 'slip';
+        el.innerHTML = `
+          <div class="slip-perf"></div>
+          <img class="slip-thumb" src="${item.dataUrl}" alt="${item.title}">
+          <div class="slip-body">
+            <div class="slip-title">${escapeHtml(item.title)}</div>
+            <div class="slip-meta">${niceDate(item.createdAt)}</div>
+          </div>`;
+        el.addEventListener('click', ()=> openView(item));
+        groupGrid.appendChild(el);
+      });
+      grid.appendChild(groupGrid);
+      emptyState.style.display = filteredItems.length ? 'none' : 'block';
+      document.getElementById('backToAlbumsBtn').addEventListener('click', ()=> {
+        activeAlbumFilter = null;
+        render();
+      });
+      document.getElementById('renameAlbumBtn').addEventListener('click', async ()=> {
+        const newName = prompt('Rename album', activeAlbumFilter);
+        if (!newName) return;
+        const album = albums.find((item) => item.name === activeAlbumFilter);
+        if (!album) return;
+        const updated = await renameAlbum(album.id, newName);
+        if (updated) {
+          activeAlbumFilter = updated.name;
+          render();
+        }
+      });
+      document.getElementById('deleteAlbumBtn').addEventListener('click', async ()=> {
+        const album = albums.find((item) => item.name === activeAlbumFilter);
+        if (!album) return;
+        if (confirm(`Delete album "${album.name}"? Its pictures will move to General.`)) {
+          const deleted = await deleteAlbum(album.id);
+          if (deleted) {
+            activeAlbumFilter = null;
+            render();
+          }
+        }
+      });
+      return;
+    }
+
+    emptyState.style.display = items.length ? 'none' : 'block';
+
+    const galleryShell = document.createElement('div');
+    galleryShell.className = 'gallery-shell';
+
+    groups.forEach(group => {
+      const card = document.createElement('button');
+      card.className = 'album-card';
+      const cover = group.items[0] ? `<img src="${group.items[0].dataUrl}" alt="${escapeHtml(group.album)}">` : '<span>Album</span>';
+      card.innerHTML = `
+        <div class="album-card-cover">${cover}</div>
+        <div class="album-card-title">${escapeHtml(group.album)}</div>
+        <div class="album-card-meta">${group.items.length === 1 ? '1 photo' : `${group.items.length} photos`}</div>
+        <div class="album-card-count">Tap to open</div>`;
+      card.addEventListener('click', ()=> {
+        activeAlbumFilter = group.album;
+        render();
+      });
+      galleryShell.appendChild(card);
+    });
+
+    grid.appendChild(galleryShell);
+  }
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  render();
+</script>
+</body>
+</html>

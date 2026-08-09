@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Dashboard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="settings.html" class="btn btn-ghost">Settings</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<div class="page-wrap">
+  <h1 class="page-title">Your keep</h1>
+  <p class="page-sub">Everything you've filed away, sorted into three drawers.</p>
+
+  <div class="drawer-grid">
+    <a class="drawer" href="pictures.html">
+      <span class="drawer-tag">Drawer 01</span>
+      <div class="drawer-name">Pictures</div>
+      <div class="drawer-count" id="picCount">—</div>
+    </a>
+    <a class="drawer" href="files.html">
+      <span class="drawer-tag">Drawer 02</span>
+      <div class="drawer-name">Files &amp; Folders</div>
+      <div class="drawer-count" id="fileCount">—</div>
+    </a>
+    <a class="drawer" href="notes.html">
+      <span class="drawer-tag">Drawer 03</span>
+      <div class="drawer-name">Notes</div>
+      <div class="drawer-count" id="noteCount">—</div>
+    </a>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/db.js"></script>
+<script>
+  requireFullAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+
+  function label(n, word){ return n === 1 ? `1 ${word}` : `${n} ${word}s`; }
+
+  (async ()=>{
+    const [pics, files, notes] = await Promise.all([
+      dbGetAll('pictures'), dbGetAll('files'), dbGetAll('notes')
+    ]);
+    document.getElementById('picCount').textContent = label(pics.length, 'picture');
+    document.getElementById('fileCount').textContent = label(files.length, 'item');
+    document.getElementById('noteCount').textContent = label(notes.length, 'note');
+  })();
+</script>
+</body>
+</html>

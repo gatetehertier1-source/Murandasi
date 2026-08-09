@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Notes</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="dashboard.html" class="btn btn-ghost">Dashboard</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+<div class="crumb"><a href="dashboard.html">Drawer</a> / Notes</div>
+
+<div class="page-wrap">
+  <h1 class="page-title">Notes</h1>
+  <p class="page-sub">Things written down for keeping.</p>
+
+  <div id="grid" class="item-grid"></div>
+  <div id="emptyState" class="empty-state" style="display:none;">
+    <strong>No notes yet</strong>
+    Tap the + button to write a new slip.
+  </div>
+</div>
+
+<div class="fab-wrap">
+  <button class="fab" id="fabBtn" title="Add a note" aria-label="Add a note">+</button>
+</div>
+
+<!-- Add / slip modal -->
+<div class="modal-overlay" id="addModal" style="display:none;">
+  <div class="modal">
+    <div class="modal-perf"></div>
+    <div class="modal-body">
+      <div class="modal-title">New slip</div>
+      <div class="modal-sub">Write what you want to keep.</div>
+      <div class="field-label">Title</div>
+      <input type="text" id="titleInput" placeholder="e.g. Wifi password">
+      <div style="height:12px;"></div>
+      <div class="field-label">Note</div>
+      <textarea id="noteInput" placeholder="Write here…"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">File it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- View / detail overlay -->
+<div class="view-overlay" id="viewOverlay" style="display:none;">
+  <div class="view-panel">
+    <div class="view-title" id="viewTitle"></div>
+    <div class="view-meta" id="viewMeta"></div>
+    <div class="view-note" id="viewNote"></div>
+    <div class="view-actions">
+      <button class="btn btn-ghost" id="closeViewBtn">Close</button>
+      <button class="btn btn-danger" id="deleteBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/db.js"></script>
+<script>
+  requireFullAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+
+  const grid = document.getElementById('grid');
+  const emptyState = document.getElementById('emptyState');
+  const fabBtn = document.getElementById('fabBtn');
+  const addModal = document.getElementById('addModal');
+  const titleInput = document.getElementById('titleInput');
+  const noteInput = document.getElementById('noteInput');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const saveBtn = document.getElementById('saveBtn');
+
+  const viewOverlay = document.getElementById('viewOverlay');
+  const viewTitle = document.getElementById('viewTitle');
+  const viewMeta = document.getElementById('viewMeta');
+  const viewNote = document.getElementById('viewNote');
+  const closeViewBtn = document.getElementById('closeViewBtn');
+  const deleteBtn = document.getElementById('deleteBtn');
+
+  let currentViewId = null;
+
+  fabBtn.addEventListener('click', ()=>{
+    titleInput.value = '';
+    noteInput.value = '';
+    addModal.style.display = 'flex';
+    titleInput.focus();
+  });
+
+  cancelBtn.addEventListener('click', ()=> addModal.style.display = 'none');
+
+  saveBtn.addEventListener('click', async ()=>{
+    if(!noteInput.value.trim() && !titleInput.value.trim()) return;
+    const item = {
+      id: niceId(),
+      title: titleInput.value.trim() || 'Untitled',
+      note: noteInput.value.trim(),
+      createdAt: Date.now()
+    };
+    await dbPut('notes', item);
+    addModal.style.display = 'none';
+    render();
+  });
+
+  closeViewBtn.addEventListener('click', ()=> viewOverlay.style.display = 'none');
+
+  deleteBtn.addEventListener('click', async ()=>{
+    if(!currentViewId) return;
+    if(confirm('Delete this note? This cannot be undone.')){
+      await dbDelete('notes', currentViewId);
+      viewOverlay.style.display = 'none';
+      render();
+    }
+  });
+
+  function openView(item){
+    currentViewId = item.id;
+    viewTitle.textContent = item.title;
+    viewMeta.textContent = niceDate(item.createdAt);
+    viewNote.textContent = item.note || '';
+    viewOverlay.style.display = 'flex';
+  }
+
+  async function render(){
+    const items = await dbGetAll('notes');
+    grid.innerHTML = '';
+    emptyState.style.display = items.length ? 'none' : 'block';
+    items.forEach(item=>{
+      const el = document.createElement('div');
+      el.className = 'slip';
+      el.innerHTML = `
+        <div class="slip-perf"></div>
+        <div class="slip-body" style="padding-top:16px;">
+          <div class="slip-title">${escapeHtml(item.title)}</div>
+          <div class="slip-meta">${niceDate(item.createdAt)}</div>
+          ${item.note ? `<div class="slip-note">${escapeHtml(item.note)}</div>` : ''}
+        </div>`;
+      el.addEventListener('click', ()=> openView(item));
+      grid.appendChild(el);
+    });
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  render();
+</script>
+</body>
+</html>

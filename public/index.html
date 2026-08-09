@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Enter Code</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="gate-screen">
+  <div class="gate-card">
+    <div class="seal"><span>M</span></div>
+    <h1 class="gate-title">MURANDASI</h1>
+    <p class="gate-sub">Your keep. Enter the admin code to continue.</p>
+
+    <form class="gate-form" id="codeForm" autocomplete="off">
+      <div>
+        <div class="field-label">Admin code</div>
+        <input type="password" id="codeInput" placeholder="••••••••" autofocus>
+      </div>
+      <div class="error-msg" id="errMsg"></div>
+      <button type="submit" class="btn btn-block">Continue</button>
+    </form>
+
+    <p class="hint-msg">Second verification (fingerprint) is asked for next.</p>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script>
+  // if already fully verified this tab, skip straight through
+  if(sessionLevel() === 'full'){ window.location.href = 'dashboard.html'; }
+
+  const form = document.getElementById('codeForm');
+  const input = document.getElementById('codeInput');
+  const err = document.getElementById('errMsg');
+
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    if(input.value === ADMIN_CODE){
+      markCodeVerified();
+      if(hasFingerprint()){
+        window.location.href = 'verify.html';
+      } else {
+        window.location.href = 'settings.html?setup=1';
+      }
+    } else {
+      err.textContent = 'That code is not recognised.';
+      input.value = '';
+      input.focus();
+    }
+  });
+</script>
+</body>
+</html>

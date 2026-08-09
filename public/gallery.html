@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MURANDASI — Gallery</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/gallery.css">
+</head>
+<body>
+
+<!-- ============================================================
+     HEADER
+     ============================================================ -->
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="dashboard.html" class="btn btn-ghost">Dashboard</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<div class="crumb"><a href="dashboard.html">Drawer</a> / Gallery</div>
+
+<!-- ============================================================
+     MAIN GALLERY VIEW
+     ============================================================ -->
+<div class="gallery-container">
+  
+  <!-- Gallery Header -->
+  <div class="gallery-header">
+    <div>
+      <h1 class="gallery-title">Gallery</h1>
+      <p class="gallery-subtitle">Your photo collection, synced across all devices</p>
+    </div>
+    <button class="btn" id="galleryUploadBtn">
+      <span>📤</span> Upload Photos
+    </button>
+  </div>
+
+  <!-- Album Tabs -->
+  <div class="gallery-tabs" id="albumTabs"></div>
+
+  <!-- Error Message -->
+  <div id="galleryError" class="gallery-error" style="display:none;"></div>
+
+  <!-- Upload Manager -->
+  <div id="uploadManager" class="upload-manager" style="display:none;">
+    <div class="upload-header">
+      <h3>Uploading photos...</h3>
+    </div>
+    <div class="upload-list" id="uploadList"></div>
+  </div>
+
+  <!-- Drop Zone & Grid -->
+  <div class="gallery-content">
+    <div class="gallery-drop-zone" id="galleryDropZone">
+      <div class="gallery-drop-inner">
+        <div class="gallery-drop-icon">📸</div>
+        <div class="gallery-drop-text">Drag photos here to upload</div>
+        <div class="gallery-drop-or">or</div>
+        <button class="btn btn-sm" onclick="document.getElementById('galleryUploadInput').click()">
+          Click to select
+        </button>
+      </div>
+    </div>
+    
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </div>
+
+</div>
+
+<!-- ============================================================
+     FULLSCREEN LIGHTBOX
+     ============================================================ -->
+<div class="gallery-lightbox" id="galleryLightbox" style="display:none;">
+  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  
+  <div class="lightbox-container">
+    <!-- Main Image -->
+    <div class="lightbox-image-wrapper">
+      <img id="lightboxImage" class="lightbox-image" alt="Photo">
+    </div>
+
+    <!-- Navigation -->
+    <button class="lightbox-nav lightbox-nav-prev" onclick="showPreviousPhoto()">❮</button>
+    <button class="lightbox-nav lightbox-nav-next" onclick="showNextPhoto()">❯</button>
+
+    <!-- Info Sidebar -->
+    <div class="lightbox-sidebar">
+      <div class="lightbox-info">
+        <h2 id="lightboxTitle" class="lightbox-title"></h2>
+        <p id="lightboxDate" class="lightbox-date"></p>
+        <div id="lightboxDescription" class="lightbox-description"></div>
+        <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
+      </div>
+
+      <!-- Actions -->
+      <div class="lightbox-actions">
+        <button class="btn btn-sm" onclick="document.getElementById('lightboxImage').requestFullscreen()">
+          🖥️ Fullscreen
+        </button>
+        <button class="btn btn-sm btn-danger" onclick="deleteLightboxPhoto()">
+          🗑️ Delete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden file input -->
+<input 
+  type="file" 
+  id="galleryUploadInput" 
+  multiple 
+  accept="image/*" 
+  style="display:none;"
+>
+
+<!-- ============================================================
+     SCRIPTS
+     ============================================================ -->
+<script src="js/config.js"></script>
+<script src="js/db-cloud.js"></script>
+<script src="js/gallery.js"></script>
+<script src="js/auth.js"></script>
+
+<script>
+  requireFullAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+  
+  // Upload button handler
+  document.getElementById('galleryUploadBtn').addEventListener('click', () => {
+    document.getElementById('galleryUploadInput').click();
+  });
+</script>
+
+</body>
+</html>

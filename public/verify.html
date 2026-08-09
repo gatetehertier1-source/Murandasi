@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Fingerprint</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="gate-screen">
+  <div class="gate-card">
+    <div class="seal"><span>M</span></div>
+    <h1 class="gate-title">Second verification</h1>
+    <p class="gate-sub">Confirm it's you with your fingerprint.</p>
+
+    <button class="btn btn-block" id="verifyBtn">Use fingerprint</button>
+    <div class="error-msg" id="errMsg" style="text-align:center; margin-top:14px;"></div>
+
+    <p class="hint-msg"><a href="index.html">Back to code entry</a></p>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/webauthn.js"></script>
+<script>
+  if(sessionLevel() !== 'code' && sessionLevel() !== 'full'){
+    window.location.href = 'index.html';
+  }
+  if(!hasFingerprint()){
+    window.location.href = 'settings.html?setup=1';
+  }
+
+  const btn = document.getElementById('verifyBtn');
+  const err = document.getElementById('errMsg');
+
+  btn.addEventListener('click', async ()=>{
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Waiting for fingerprint…';
+    try{
+      await verifyFingerprint();
+      markFullyVerified();
+      window.location.href = 'dashboard.html';
+    } catch(e){
+      err.textContent = e.message || 'Fingerprint check failed. Try again.';
+      btn.disabled = false;
+      btn.textContent = 'Use fingerprint';
+    }
+  });
+</script>
+</body>
+</html>

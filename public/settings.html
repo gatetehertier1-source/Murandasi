@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MURANDASI — Settings</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="seal"><span>M</span></div>
+    <div class="brand-name">MURANDASI</div>
+  </div>
+  <div class="header-actions">
+    <a href="dashboard.html" class="btn btn-ghost">Dashboard</a>
+    <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<div class="page-wrap">
+  <h1 class="page-title">Settings</h1>
+  <p class="page-sub">Manage the fingerprint used for second verification.</p>
+
+  <div class="banner" id="setupBanner" style="display:none;">
+    No fingerprint is registered on this device yet. Register one below —
+    after that, both the code and your fingerprint will be required to get in.
+  </div>
+
+  <div class="setting-row">
+    <div class="setting-row-text">
+      <strong>Fingerprint verification</strong>
+      <span id="statusText">Checking…</span>
+    </div>
+    <span class="status-pill" id="statusPill">—</span>
+  </div>
+
+  <button class="btn" id="registerBtn">Register this device's fingerprint</button>
+  <button class="btn btn-danger" id="removeBtn" style="display:none; margin-left:10px;">Remove fingerprint</button>
+  <div class="error-msg" id="errMsg" style="margin-top:14px;"></div>
+
+  <p class="hint-msg" style="margin-top:32px; max-width:520px;">
+    This uses your device's own fingerprint / face unlock (Windows Hello,
+    Touch ID, Android biometrics). It's checked locally on this device —
+    it never leaves the browser. It requires the site to be opened over
+    <strong>https://</strong> or <strong>http://localhost</strong>; it will
+    not work if you open the file directly from disk.
+  </p>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/webauthn.js"></script>
+<script>
+  requireCodeAccess();
+  document.getElementById('logoutBtn').addEventListener('click', logout);
+
+  const params = new URLSearchParams(window.location.search);
+  if(params.get('setup') === '1' && !hasFingerprint()){
+    document.getElementById('setupBanner').style.display = 'block';
+  }
+
+  const statusText = document.getElementById('statusText');
+  const statusPill = document.getElementById('statusPill');
+  const registerBtn = document.getElementById('registerBtn');
+  const removeBtn = document.getElementById('removeBtn');
+  const errMsg = document.getElementById('errMsg');
+
+  function refreshStatus(){
+    if(isFingerprintLocked()){
+      // Fingerprint is locked - this device is registered to owner only
+      statusText.textContent = 'This device is locked to the owner. Only the owner can access this site.';
+      statusPill.textContent = 'Locked';
+      statusPill.className = 'status-pill status-locked';
+      registerBtn.style.display = 'none';
+      removeBtn.style.display = 'inline-flex';
+    } else if(hasFingerprint()){
+      statusText.textContent = 'A fingerprint is registered on this device.';
+      statusPill.textContent = 'On';
+      statusPill.className = 'status-pill status-on';
+      registerBtn.textContent = 'Re-register fingerprint';
+      removeBtn.style.display = 'inline-flex';
+    } else {
+      statusText.textContent = 'Not set up — code alone currently gets you in.';
+      statusPill.textContent = 'Off';
+      statusPill.className = 'status-pill status-off';
+      registerBtn.textContent = "Register this device's fingerprint";
+      removeBtn.style.display = 'none';
+    }
+  }
+  refreshStatus();
+
+  registerBtn.addEventListener('click', async ()=>{
+    errMsg.textContent = '';
+    registerBtn.disabled = true;
+    try{
+      await registerFingerprint();
+      markFullyVerified();
+      refreshStatus();
+      document.getElementById('setupBanner').style.display = 'none';
+    } catch(e){
+      errMsg.textContent = e.message || 'Could not register fingerprint on this device.';
+    } finally{
+      registerBtn.disabled = false;
+    }
+  });
+
+  removeBtn.addEventListener('click', ()=>{
+    if(confirm('Remove the fingerprint requirement? Only the admin code will be needed until you register a new one.')){
+      clearFingerprint();
+      refreshStatus();
+    }
+  });
+</script>
+</body>
+</html>
